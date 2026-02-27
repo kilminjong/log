@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 로그 분석기</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 {
+      text-align: center;
+      font-size: 28px;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    textarea {
+      width: 100%;
+      height: 200px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      color: #e2e8f0;
+      padding: 16px;
+      font-family: 'Consolas', monospace;
+      font-size: 13px;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: #60a5fa; }
+    textarea::placeholder { color: #475569; }
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+    button {
+      padding: 12px 28px;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-analyze {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: white;
+      flex: 1;
+    }
+    .btn-analyze:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-clear {
+      background: #334155;
+      color: #94a3b8;
+    }
+    .btn-clear:hover { background: #475569; }
+    .btn-sample {
+      background: #1e3a5f;
+      color: #60a5fa;
+    }
+    .btn-sample:hover { background: #1e4976; }
+    .masking-section {
+      margin-top: 12px;
+      padding: 12px 16px;
+      background: #1e293b;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .masking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .masking-title { font-size: 13px; color: #94a3b8; }
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #475569;
+      border-radius: 24px;
+      transition: 0.3s;
+    }
+    .toggle-slider:before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: 0.3s;
+    }
+    .toggle input:checked + .toggle-slider { background: #3b82f6; }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(20px); }
+    .masking-desc {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 6px;
+    }
+    .loading {
+      text-align: center;
+      padding: 40px;
+      display: none;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid #334155;
+      border-top: 3px solid #60a5fa;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .summary {
+      display: none;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .summary-card {
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .summary-card .number { font-size: 32px; font-weight: 700; }
+    .summary-card .label { font-size: 12px; margin-top: 4px; opacity: 0.8; }
+    .card-total { background: #1e293b; border: 1px solid #334155; }
+    .card-error { background: #2d1215; border: 1px solid #991b1b; color: #fca5a5; }
+    .card-warning { background: #2d2305; border: 1px solid #a16207; color: #fde047; }
+    .card-normal { background: #052e16; border: 1px solid #166534; color: #86efac; }
+    .results { margin-top: 20px; display: none; }
+    .result-item {
+      padding: 14px 16px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      border-left: 4px solid;
+    }
+    .result-error { background: #1a0a0a; border-left-color: #ef4444; }
+    .result-warning { background: #1a1500; border-left-color: #eab308; }
+    .result-normal { background: #0a1a0a; border-left-color: #22c55e; }
+    .result-status { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    .status-error { color: #ef4444; }
+    .status-warning { color: #eab308; }
+    .status-normal { color: #22c55e; }
+    .result-line {
+      font-family: 'Consolas', monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+    .result-message { font-size: 13px; color: #94a3b8; }
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+      display: none;
+    }
+    .filter-btn {
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .filter-btn.active { background: #3b82f6; border-color: #3b82f6; color: white; }
+    .filter-btn:hover { border-color: #60a5fa; }
+    .error-msg {
+      display: none;
+      background: #2d1215;
+      border: 1px solid #991b1b;
+      color: #fca5a5;
+      padding: 16px;
+      border-radius: 10px;
+      margin-top: 20px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 AI 로그 분석기</h1>
+    <p class="subtitle">로그를 붙여넣고 AI가 오류를 분석합니다</p>
+
+    <textarea id="logInput" placeholder="분석할 로그를 여기에 붙여넣으세요...&#10;&#10;예시:&#10;2024-01-15 10:23:45 INFO Application started successfully&#10;2024-01-15 10:24:12 ERROR NullPointerException at UserService.java:142&#10;2024-01-15 10:25:00 WARN Connection pool running low: 3/100"></textarea>
+
+    <div class="btn-row">
+      <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">🚀 분석 시작</button>
+      <button class="btn-sample" onclick="loadSample()">📋 샘플</button>
+      <button class="btn-clear" onclick="clearAll()">🗑️ 초기화</button>
+    </div>
+
+    <div class="masking-section">
+      <div class="masking-header">
+        <span class="masking-title">🔒 민감정보 마스킹</span>
+        <label class="toggle">
+          <input type="checkbox" id="maskingToggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="masking-desc">이메일, 전화번호, IP 주소 등 개인정보를 자동으로 마스킹한 후 AI에 전송합니다</p>
+    </div>
+
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <p>AI가 로그를 분석하고 있습니다...</p>
+    </div>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <div class="summary" id="summary">
+      <div class="summary-card card-total">
+        <div class="number" id="totalCount">0</div>
+        <div class="label">전체</div>
+      </div>
+      <div class="summary-card card-error">
+        <div class="number" id="errorCount">0</div>
+        <div class="label">🔴 오류</div>
+      </div>
+      <div class="summary-card card-warning">
+        <div class="number" id="warningCount">0</div>
+        <div class="label">🟡 주의</div>
+      </div>
+      <div class="summary-card card-normal">
+        <div class="number" id="normalCount">0</div>
+        <div class="label">🟢 정상</div>
+      </div>
+    </div>
+
+    <div class="filter-row" id="filterRow">
+      <button class="filter-btn active" onclick="filterResults('ALL')">전체</button>
+      <button class="filter-btn" onclick="filterResults('ERROR')">🔴 오류</button>
+      <button class="filter-btn" onclick="filterResults('WARNING')">🟡 주의</button>
+      <button class="filter-btn" onclick="filterResults('NORMAL')">🟢 정상</button>
+    </div>
+
+    <div class="results" id="results"></div>
+
+    <div id="historySection" style="display:none;margin-top:30px;">
+      <h2 style="font-size:18px;color:#94a3b8;margin-bottom:12px;">📚 분석 기록</h2>
+      <div id="historyList"></div>
+    </div>
+
+    <div style="text-align:center;margin-top:20px;">
+      <button class="btn-clear" onclick="loadHistory()">📚 기록 보기</button>
+    </div>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://worker.customer-log.workers.dev";
+    let allResults = [];
+
+    function maskSensitiveData(text) {
+      let masked = text;
+      masked = masked.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***.***");
+      masked = masked.replace(/01[0-9]-?\d{3,4}-?\d{4}/g, "010-****-****");
+      masked = masked.replace(/\d{6}-[1-4]\d{6}/g, "******-*******");
+      masked = masked.replace(/\d{4}-?\d{4}-?\d{4}-?\d{4}/g, "****-****-****-****");
+      masked = masked.replace(/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/g, "***.***.***.***");
+      return masked;
+    }
+
+    function loadSample() {
+      document.getElementById("logInput").value =
+`2024-01-15 10:23:45 INFO Application started successfully on port 8080
+2024-01-15 10:24:12 ERROR java.lang.NullPointerException at UserService.java:142
+2024-01-15 10:24:15 ERROR Connection refused to database server 192.168.1.100:5432
+2024-01-15 10:25:00 WARN Connection pool running low: 3/100 available
+2024-01-15 10:25:30 INFO User login successful: user@example.com
+2024-01-15 10:26:00 ERROR OutOfMemoryError: Java heap space at ReportGenerator.java:89
+2024-01-15 10:26:30 WARN Slow query detected: SELECT * FROM orders took 5230ms
+2024-01-15 10:27:00 INFO Scheduled backup completed successfully
+2024-01-15 10:27:30 ERROR TimeoutException: API call to payment service exceeded 30s
+2024-01-15 10:28:00 WARN Disk usage at 85% on /dev/sda1`;
+    }
+
+    function clearAll() {
+      document.getElementById("logInput").value = "";
+      document.getElementById("summary").style.display = "none";
+      document.getElementById("results").style.display = "none";
+      document.getElementById("filterRow").style.display = "none";
+      document.getElementById("errorMsg").style.display = "none";
+      allResults = [];
+    }
+
+    async function analyze() {
+      const logInput = document.getElementById("logInput").value.trim();
+      if (!logInput) { alert("로그를 입력해주세요!"); return; }
+
+      const btn = document.getElementById("analyzeBtn");
+      btn.disabled = true;
+      document.getElementById("loading").style.display = "block";
+      document.getElementById("summary").style.display = "none";
+      document.getElementById("results").style.display = "none";
+      document.getElementById("filterRow").style.display = "none";
+      document.getElementById("errorMsg").style.display = "none";
+
+      try {
+        const maskingEnabled = document.getElementById("maskingToggle").checked;
+        const logToSend = maskingEnabled ? maskSensitiveData(logInput) : logInput;
+
+        const response = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ log: logToSend }),
+        });
+
+        if (!response.ok) throw new Error("서버 응답 오류: " + response.status);
+
+        const data = await response.json();
+        if (data.error) throw new Error(data.error);
+
+        allResults = data.results || [];
+        displaySummary(data.summary);
+        displayResults(allResults);
+
+        if (window.saveToFirebase) {
+          window.saveToFirebase(data.summary, data.results);
+        }
+      } catch (error) {
+        document.getElementById("errorMsg").textContent = "분석 실패: " + error.message;
+        document.getElementById("errorMsg").style.display = "block";
+      } finally {
+        btn.disabled = false;
+        document.getElementById("loading").style.display = "none";
+      }
+    }
+
+    function displaySummary(summary) {
+      document.getElementById("totalCount").textContent = summary.total || 0;
+      document.getElementById("errorCount").textContent = summary.error || 0;
+      document.getElementById("warningCount").textContent = summary.warning || 0;
+      document.getElementById("normalCount").textContent = summary.normal || 0;
+      document.getElementById("summary").style.display = "grid";
+    }
+
+    function displayResults(results) {
+      const container = document.getElementById("results");
+      container.innerHTML = results.map(r => {
+        const statusClass = r.status === "ERROR" ? "error" : r.status === "WARNING" ? "warning" : "normal";
+        const statusIcon = r.status === "ERROR" ? "🔴" : r.status === "WARNING" ? "🟡" : "🟢";
+        const statusText = r.status === "ERROR" ? "오류" : r.status === "WARNING" ? "주의" : "정상";
+        return `
+          <div class="result-item result-${statusClass}" data-status="${r.status}">
+            <div class="result-status status-${statusClass}">${statusIcon} ${statusText}</div>
+            <div class="result-line">${r.line}</div>
+            <div class="result-message">💡 ${r.message}</div>
+          </div>`;
+      }).join("");
+      container.style.display = "block";
+      document.getElementById("filterRow").style.display = "flex";
+    }
+
+    function filterResults(status) {
+      document.querySelectorAll(".filter-btn").forEach(btn => btn.classList.remove("active"));
+      event.target.classList.add("active");
+      const filtered = status === "ALL" ? allResults : allResults.filter(r => r.status === status);
+      displayResults(filtered);
+    }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // ⚠️ 여기에 본인의 Firebase 설정을 붙여넣으세요
+    const firebaseConfig = {
+      apiKey: "AIzaSyADIYHuaqFvSkIpg_q4pCB6MZAVsKSt3UY",
+      authDomain: "customer-log-372ad.firebaseapp.com",
+      projectId: "customer-log-372ad",
+      storageBucket: "customer-log-372ad.firebasestorage.app",
+      messagingSenderId: "667022871965",
+      appId: "1:667022871965:web:b13bcaed471280620bf374"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    window.saveToFirebase = async function(summary, results) {
+      try {
+        await addDoc(collection(db, "logs"), {
+          summary: summary,
+          results: results,
+          timestamp: new Date().toISOString()
+        });
+        console.log("Firebase 저장 완료");
+      } catch (e) {
+        console.error("Firebase 저장 실패:", e);
+      }
+    };
+
+    window.loadHistory = async function() {
+      try {
+        const q = query(collection(db, "logs"), orderBy("timestamp", "desc"), limit(10));
+        const snapshot = await getDocs(q);
+        const historyList = document.getElementById("historyList");
+        historyList.innerHTML = "";
+
+        if (snapshot.empty) {
+          historyList.innerHTML = '<p style="color:#64748b;text-align:center;">저장된 기록이 없습니다</p>';
+          return;
+        }
+
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          const date = new Date(data.timestamp).toLocaleString("ko-KR");
+          const s = data.summary;
+          historyList.innerHTML += `
+            <div style="padding:12px;background:#1e293b;border-radius:8px;margin-bottom:8px;border:1px solid #334155;">
+              <div style="font-size:13px;color:#94a3b8;">${date}</div>
+              <div style="margin-top:6px;font-size:14px;">
+                전체 <strong>${s.total}</strong> |
+                <span style="color:#ef4444;">오류 ${s.error}</span> |
+                <span style="color:#eab308;">주의 ${s.warning}</span> |
+                <span style="color:#22c55e;">정상 ${s.normal}</span>
+              </div>
+            </div>`;
+        });
+
+        document.getElementById("historySection").style.display = "block";
+      } catch (e) {
+        console.error("기록 불러오기 실패:", e);
+      }
+    };
+  </script>
+</body>
+</html>
